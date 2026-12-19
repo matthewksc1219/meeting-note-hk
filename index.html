@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>會記通 MeetingNote HK</title>
+<meta name="description" content="廣東話會議紀錄工具：錄音轉文字、講者分離、決議待辦抽取，本機優先不上傳。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1c2b26;--muted:#5b6b64;--brand:#0f766e;--accent:#ea7a28;--line:#dce3dd;--radius:16px;--fs:17px}
+*{box-sizing:border-box}html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}
+body{font-family:"PingFang HK","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:var(--fs);line-height:1.55}
+body.big{--fs:20px}body.contrast{--bg:#000;--card:#111;--ink:#fff;--muted:#ddd;--line:#555;--brand:#2dd4bf}
+body.reduce-motion *{transition:none!important;animation:none!important}
+header{background:var(--brand);color:#fff;padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header h1{font-size:1.35rem;margin:0}header p{margin:2px 0 0;opacity:.92;font-size:.92rem}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input,textarea,button{font:inherit;font-size:16px;max-width:100%}
+select,input[type=text],input[type=date],input[type=search],textarea{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%}
+button{min-height:48px;padding:10px 16px;border:0;border-radius:12px;background:var(--brand);color:#fff;cursor:pointer;font-weight:600}
+button.secondary{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button.warn{background:var(--accent)}button:disabled{opacity:.55}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;padding:16px;max-width:1280px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px;min-width:0}
+.card h2{margin:0 0 10px;font-size:1.1rem}.muted{color:var(--muted);font-size:.92rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{flex:1 1 auto;min-width:0}
+.meeting-item{display:block;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);margin:8px 0}
+.meeting-item.active{border-color:var(--brand);box-shadow:inset 4px 0 var(--brand)}
+.seg{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:8px;margin:10px 0;align-items:start}
+.seg textarea{min-height:56px;resize:vertical}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;background:#e6f4f1;color:#0b4f4a;font-size:.85rem;margin:2px}
+body.contrast .chip{background:#134e4a;color:#fff}
+ul{padding-left:1.2em;overflow-wrap:anywhere}
+#adSlot{margin:12px 16px 0;padding:12px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted);background:var(--card)}
+#updateBanner{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));background:var(--card);border:2px solid var(--brand);border-radius:14px;padding:14px;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.advanced-only{display:none}body.advanced .advanced-only{display:block}
+label{display:block;font-weight:600;margin:10px 0 4px}
+audio{width:100%;margin-top:8px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);padding:12px}.seg{grid-template-columns:minmax(0,1fr)}.seg button{width:100%}}
+@media print{header,#adSlot,.no-print{display:none!important}main{display:block}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🎙️ <span data-i18n="app">會記通</span> MeetingNote HK</h1>
+  <p data-i18n="tagline">廣東話會議紀錄，本機優先，錄音唔上傳</p></div>
+  <div class="controls no-print">
+    <label class="muted" style="color:#fff;margin:0" data-i18n="mode">模式</label>
+    <select id="modeSel" style="width:auto"><option value="simple" data-i18n="simple">一般模式</option><option value="advanced" data-i18n="advanced">進階模式</option></select>
+    <select id="langSel" style="width:auto" aria-label="Language">
+      <option value="zh-Hant">繁體中文</option><option value="zh-Hans">简体中文</option><option value="en">English</option>
+    </select>
+  </div>
+</header>
+
+<div id="adSlot" class="no-print"><span data-i18n="adDemo">廣告示範位（未接真廣告）</span>
+  <button class="secondary" id="adClose" style="min-height:40px" data-i18n="close">關閉</button></div>
+
+<main>
+  <section aria-label="meetings">
+    <div class="card">
+      <h2 data-i18n="myMeetings">我的會議</h2>
+      <input type="search" id="searchBox" data-i18n-ph="searchPh" placeholder="搜尋標題、出席者、內容…">
+      <div id="meetingList"></div>
+      <label data-i18n="template">會議範本</label>
+      <select id="templateSel">
+        <option value="general">一般會議</option><option value="church">教會會議</option>
+        <option value="school">學校會議</option><option value="project">項目會議</option><option value="interview">訪談</option>
+      </select>
+      <p><button id="newBtn" style="width:100%">＋ <span data-i18n="newMeeting">新會議</span></button></p>
+      <p class="muted" data-i18n="privacyNote">會議同錄音只存你部裝置，唔上傳、唔追蹤。</p>
+    </div>
+    <div class="card">
+      <h2 data-i18n="access">易用設定</h2>
+      <div class="row">
+        <button class="secondary" id="fontBtn" data-i18n="bigFont">大字體</button>
+        <button class="secondary" id="contrastBtn" data-i18n="contrast">高對比</button>
+        <button class="secondary" id="motionBtn" data-i18n="reduceMotion">減少動畫</button>
+        <button class="secondary" id="churchBtn" data-i18n="churchMode">教會模式</button>
+      </div>
+      <p class="muted" data-i18n="churchNote">教會模式永不顯示廣告。</p>
+    </div>
+  </section>
+
+  <section aria-label="editor" style="min-width:0">
+    <div class="card">
+      <h2 data-i18n="meetingInfo">會議資料</h2>
+      <label data-i18n="title">標題</label><input type="text" id="titleIn">
+      <div class="row"><div><label data-i18n="date">日期</label><input type="date" id="dateIn"></div>
+      <div><label data-i18n="attendees">出席者（逗號分隔）</label><input type="text" id="attIn"></div></div>
+    </div>
+
+    <div class="card no-print">
+      <h2 data-i18n="record">錄音同轉文字</h2>
+      <div class="row">
+        <button id="recBtn">⏺ <span data-i18n="startRec">開始錄音</span></button>
+        <button id="speechBtn" class="secondary">🗣 <span data-i18n="liveSpeech">即時廣東話轉文字</span></button>
+      </div>
+      <audio id="player" controls hidden></audio>
+      <p id="recStatus" class="muted" aria-live="polite"></p>
+      <label data-i18n="uploadAudio">上載音檔（只喺本機播放／處理）</label>
+      <input type="file" id="audioFile" accept="audio/*">
+      <div class="advanced-only">
+        <p class="muted" data-i18n="whisperNote">進階：本機 Whisper 轉寫（首次要下載模型，音檔唔上傳；廣東話準確度有限，請校對）。</p>
+        <button id="whisperBtn" class="secondary" data-i18n="whisperBtn">用本機 Whisper 轉寫上載音檔</button>
+      </div>
+      <label data-i18n="importText">匯入逐字稿（.txt/.srt/.vtt，或貼上；支援「講者：內容」）</label>
+      <input type="file" id="textFile" accept=".txt,.srt,.vtt,text/plain">
+      <textarea id="pasteBox" rows="4" data-i18n-ph="pastePh" placeholder="陳大文：我哋決定下星期推出。&#10;李小玲：請阿明負責準備文件，星期五前提交。"></textarea>
+      <p><button id="importBtn" class="secondary" data-i18n="importBtn">匯入並分講者</button></p>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="transcript">逐字稿（講者分離）</h2>
+      <div id="speakers"></div>
+      <div id="segments"></div>
+      <p class="no-print"><button id="addSegBtn" class="secondary">＋ <span data-i18n="addSeg">加一句</span></button></p>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="summary">決議同待辦（本機自動抽取）</h2>
+      <h3 data-i18n="decisions">決議</h3><ul id="decisionList"></ul>
+      <h3 data-i18n="actions">待辦事項</h3><ul id="actionList"></ul>
+      <p class="muted" data-i18n="extractNote">本機規則抽取，唔使網絡；請人手核對負責人同期限。</p>
+    </div>
+
+    <div class="card no-print">
+      <h2 data-i18n="export">匯出</h2>
+      <div class="row">
+        <button id="expMd">Markdown</button><button id="expTxt" class="secondary">TXT</button>
+        <button id="expCsv" class="secondary" data-i18n="expCsv">待辦 CSV</button>
+        <button id="expJson" class="secondary">JSON</button>
+        <button id="printBtn" class="secondary" data-i18n="print">列印／存 PDF</button>
+        <button id="copyBtn" class="secondary" data-i18n="copy">複製紀要</button>
+      </div>
+    </div>
+
+    <div class="card advanced-only no-print">
+      <h2 data-i18n="aiTitle">AI 摘要（可選，自帶 Key）</h2>
+      <p class="muted" data-i18n="aiNote">最多 5 個 Agent；本地（Ollama／LM Studio）同免費優先。Key 只存工作階段、唔上傳我哋伺服器、匯出剔除；傳送前會預覽內容。無 Key 本機功能照用。</p>
+      <div id="agents"></div>
+      <button id="addAgentBtn" class="secondary">＋ Agent</button>
+      <button id="aiBtn" class="warn" data-i18n="aiBtn">預覽並生成 AI 摘要</button>
+      <pre id="aiOut" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+    </div>
+  </section>
+</main>
+
+<div id="updateBanner" hidden role="status" aria-live="polite"></div>
+<script src="core.js"></script>
+<script>
+'use strict';
+var VERSION='1.0.0';
+var I18N={
+'zh-Hant':{app:'會記通',tagline:'廣東話會議紀錄，本機優先，錄音唔上傳',mode:'模式',simple:'一般模式',advanced:'進階模式',adDemo:'廣告示範位（未接真廣告）',close:'關閉',myMeetings:'我的會議',searchPh:'搜尋標題、出席者、內容…',template:'會議範本',newMeeting:'新會議',privacyNote:'會議同錄音只存你部裝置，唔上傳、唔追蹤。',access:'易用設定',bigFont:'大字體',contrast:'高對比',reduceMotion:'減少動畫',churchMode:'教會模式',churchNote:'教會模式永不顯示廣告。',meetingInfo:'會議資料',title:'標題',date:'日期',attendees:'出席者（逗號分隔）',record:'錄音同轉文字',startRec:'開始錄音',liveSpeech:'即時廣東話轉文字',uploadAudio:'上載音檔（只喺本機播放／處理）',whisperNote:'進階：本機 Whisper 轉寫（首次要下載模型，音檔唔上傳；廣東話準確度有限，請校對）。',whisperBtn:'用本機 Whisper 轉寫上載音檔',importText:'匯入逐字稿（.txt/.srt/.vtt，或貼上；支援「講者：內容」）',pastePh:'陳大文：我哋決定下星期推出。',importBtn:'匯入並分講者',transcript:'逐字稿（講者分離）',addSeg:'加一句',summary:'決議同待辦（本機自動抽取）',decisions:'決議',actions:'待辦事項',extractNote:'本機規則抽取，唔使網絡；請人手核對負責人同期限。',export:'匯出',expCsv:'待辦 CSV',print:'列印／存 PDF',copy:'複製紀要',aiTitle:'AI 摘要（可選，自帶 Key）',aiNote:'最多 5 個 Agent；本地同免費優先。Key 只存工作階段、匯出剔除；傳送前預覽。無 Key 本機功能照用。',aiBtn:'預覽並生成 AI 摘要',none:'無',owner:'負責',due:'期限',untitled:'未命名會議'},
+'zh-Hans':{app:'会记通',tagline:'粤语会议记录，本机优先，录音不上传',mode:'模式',simple:'一般模式',advanced:'进阶模式',adDemo:'广告示范位（未接真广告）',close:'关闭',myMeetings:'我的会议',searchPh:'搜索标题、出席者、内容…',template:'会议范本',newMeeting:'新会议',privacyNote:'会议和录音只存你的装置，不上传、不追踪。',access:'易用设置',bigFont:'大字体',contrast:'高对比',reduceMotion:'减少动画',churchMode:'教会模式',churchNote:'教会模式永不显示广告。',meetingInfo:'会议资料',title:'标题',date:'日期',attendees:'出席者（逗号分隔）',record:'录音与转文字',startRec:'开始录音',liveSpeech:'即时粤语转文字',uploadAudio:'上传音档（只在本机播放／处理）',whisperNote:'进阶：本机 Whisper 转写（首次需下载模型，音档不上传；粤语准确度有限，请校对）。',whisperBtn:'用本机 Whisper 转写上传音档',importText:'导入逐字稿（.txt/.srt/.vtt，或粘贴）',pastePh:'陈大文：我们决定下星期推出。',importBtn:'导入并分讲者',transcript:'逐字稿（讲者分离）',addSeg:'加一句',summary:'决议与待办（本机自动抽取）',decisions:'决议',actions:'待办事项',extractNote:'本机规则抽取，无需网络；请人工核对。',export:'导出',expCsv:'待办 CSV',print:'打印／存 PDF',copy:'复制纪要',aiTitle:'AI 摘要（可选，自带 Key）',aiNote:'最多 5 个 Agent；本地和免费优先。Key 只存工作阶段、导出剔除；传送前预览。',aiBtn:'预览并生成 AI 摘要',none:'无',owner:'负责',due:'期限',untitled:'未命名会议'},
+'en':{app:'MeetingNote',tagline:'Cantonese-first meeting notes, local-first, audio never uploaded',mode:'Mode',simple:'Simple',advanced:'Advanced',adDemo:'Demo ad slot (no real ads)',close:'Close',myMeetings:'My meetings',searchPh:'Search title, attendees, content…',template:'Template',newMeeting:'New meeting',privacyNote:'Meetings and audio stay on your device. No upload, no tracking.',access:'Accessibility',bigFont:'Large text',contrast:'High contrast',reduceMotion:'Reduce motion',churchMode:'Church mode',churchNote:'Church mode never shows ads.',meetingInfo:'Meeting details',title:'Title',date:'Date',attendees:'Attendees (comma separated)',record:'Record & transcribe',startRec:'Start recording',liveSpeech:'Live Cantonese speech-to-text',uploadAudio:'Upload audio (local playback/processing only)',whisperNote:'Advanced: local Whisper (first use downloads a model; audio not uploaded; Cantonese accuracy is limited).',whisperBtn:'Transcribe upload with local Whisper',importText:'Import transcript (.txt/.srt/.vtt or paste; "Speaker: text" supported)',pastePh:'Chan: We decided to launch next week.',importBtn:'Import & split speakers',transcript:'Transcript (speaker separation)',addSeg:'Add line',summary:'Decisions & actions (extracted locally)',decisions:'Decisions',actions:'Action items',extractNote:'Local rule-based extraction, no network. Please verify owners and dates.',export:'Export',expCsv:'Actions CSV',print:'Print / Save PDF',copy:'Copy minutes',aiTitle:'AI summary (optional, bring your own key)',aiNote:'Up to 5 agents; local and free first. Keys stay in this session and are excluded from exports; preview before sending.',aiBtn:'Preview & generate AI summary',none:'None',owner:'Owner',due:'Due',untitled:'Untitled meeting'}};
+var TEMPLATES={general:['主席',''],church:['牧者','同工'],school:['校長','老師'],project:['項目經理','成員'],interview:['訪問者','受訪者']};
+var store={get:function(k,d){try{var v=localStorage.getItem('mn_'+k);return v?JSON.parse(v):d}catch(e){return d}},
+ set:function(k,v){try{localStorage.setItem('mn_'+k,JSON.stringify(v))}catch(e){}}};
+var lang=store.get('lang','zh-Hant'), meetings=store.get('meetings',[]), currentId=store.get('current','');
+function t(k){return (I18N[lang]&&I18N[lang][k])||I18N['zh-Hant'][k]||k}
+function cur(){return meetings.filter(function(m){return m.id===currentId})[0]}
+function save(){store.set('meetings',meetings);store.set('current',currentId)}
+function esc(s){return String(s||'').replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function applyLang(){document.documentElement.lang=lang==='en'?'en':(lang==='zh-Hans'?'zh-Hans':'zh-Hant-HK');
+ document.querySelectorAll('[data-i18n]').forEach(function(el){el.textContent=t(el.dataset.i18n)});
+ document.querySelectorAll('[data-i18n-ph]').forEach(function(el){el.placeholder=t(el.dataset.i18nPh)});render()}
+function newMeeting(){var tpl=document.getElementById('templateSel').value;
+ var m={id:MeetingCore.uid(),title:'',date:new Date().toISOString().slice(0,10),attendees:TEMPLATES[tpl].filter(Boolean),template:tpl,segments:[]};
+ meetings.unshift(m);currentId=m.id;save();render()}
+function render(){var list=document.getElementById('meetingList');var q=document.getElementById('searchBox').value;
+ var shown=MeetingCore.searchMeetings(meetings,q);
+ list.innerHTML=shown.map(function(m){return '<button class="meeting-item'+(m.id===currentId?' active':'')+'" data-id="'+m.id+'"><strong>'+esc(m.title||t('untitled'))+'</strong><br><span class="muted">'+esc(m.date)+' · '+(m.segments||[]).length+'</span></button>'}).join('')||'<p class="muted">'+t('none')+'</p>';
+ list.querySelectorAll('.meeting-item').forEach(function(b){b.onclick=function(){currentId=b.dataset.id;save();render()}});
+ var m=cur();if(!m)return;
+ document.getElementById('titleIn').value=m.title||'';document.getElementById('dateIn').value=m.date||'';
+ document.getElementById('attIn').value=(m.attendees||[]).join(', ');
+ var speakers=[];(m.segments||[]).forEach(function(s){if(speakers.indexOf(s.speaker)<0)speakers.push(s.speaker)});
+ document.getElementById('speakers').innerHTML=speakers.map(function(s){return '<span class="chip">'+esc(s)+'</span>'}).join('');
+ document.getElementById('segments').innerHTML=(m.segments||[]).map(function(s,i){
+  return '<div class="seg"><input type="text" value="'+esc(s.speaker)+'" data-sp="'+i+'" aria-label="speaker">'+
+  '<textarea data-tx="'+i+'">'+esc(s.text)+'</textarea>'+
+  '<button class="secondary" data-del="'+i+'" aria-label="delete">✕</button></div>'}).join('');
+ document.querySelectorAll('[data-sp]').forEach(function(el){el.onchange=function(){m.segments[+el.dataset.sp].speaker=el.value;save();render()}});
+ document.querySelectorAll('[data-tx]').forEach(function(el){el.onchange=function(){m.segments[+el.dataset.tx].text=el.value;save();render()}});
+ document.querySelectorAll('[data-del]').forEach(function(el){el.onclick=function(){m.segments.splice(+el.dataset.del,1);save();render()}});
+ var ex=MeetingCore.extract(m.segments||[]);
+ document.getElementById('decisionList').innerHTML=ex.decisions.map(function(d){return '<li>'+esc(d.text)+'</li>'}).join('')||'<li>'+t('none')+'</li>';
+ document.getElementById('actionList').innerHTML=ex.actions.map(function(a){return '<li>'+esc(a.text)+(a.owner?'（'+t('owner')+'：'+esc(a.owner)+'）':'')+(a.due?'（'+t('due')+'：'+esc(a.due)+'）':'')+'</li>'}).join('')||'<li>'+t('none')+'</li>';
+}
+function bind(id,fn){document.getElementById(id).addEventListener('click',fn)}
+document.getElementById('searchBox').addEventListener('input',render);
+bind('newBtn',newMeeting);
+['titleIn','dateIn','attIn'].forEach(function(id){document.getElementById(id).addEventListener('change',function(){var m=cur();if(!m)return;
+ m.title=document.getElementById('titleIn').value;m.date=document.getElementById('dateIn').value;
+ m.attendees=document.getElementById('attIn').value.split(/[,，]/).map(function(s){return s.trim()}).filter(Boolean);save();render()})});
+bind('addSegBtn',function(){var m=cur();if(m){m.segments.push({id:MeetingCore.uid(),speaker:'講者1',text:''});save();render()}});
+bind('importBtn',function(){var m=cur();if(!m)return;var segs=MeetingCore.parseTranscript(document.getElementById('pasteBox').value);
+ m.segments=m.segments.concat(segs);save();render()});
+document.getElementById('textFile').addEventListener('change',function(e){var f=e.target.files[0];if(!f)return;
+ f.text().then(function(txt){document.getElementById('pasteBox').value=txt})});
+var uploadedAudio=null;
+document.getElementById('audioFile').addEventListener('change',function(e){var f=e.target.files[0];if(!f)return;uploadedAudio=f;
+ var p=document.getElementById('player');p.src=URL.createObjectURL(f);p.hidden=false});
+var recorder=null,chunks=[];
+bind('recBtn',function(){var btn=document.getElementById('recBtn'),st=document.getElementById('recStatus');
+ if(recorder&&recorder.state==='recording'){recorder.stop();return}
+ if(!navigator.mediaDevices||!window.MediaRecorder){st.textContent='此瀏覽器不支援錄音，請上載音檔或匯入逐字稿。';return}
+ navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+  recorder=new MediaRecorder(stream);chunks=[];
+  recorder.ondataavailable=function(e){chunks.push(e.data)};
+  recorder.onstop=function(){stream.getTracks().forEach(function(tr){tr.stop()});
+   var blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});uploadedAudio=blob;
+   var p=document.getElementById('player');p.src=URL.createObjectURL(blob);p.hidden=false;
+   btn.innerHTML='⏺ '+t('startRec');st.textContent='錄音完成（只存本機）。可下載保存，或用即時轉文字／匯入逐字稿。';
+   var a=document.createElement('a');a.href=p.src;a.download='meeting-audio.webm';a.textContent='下載錄音';st.appendChild(document.createTextNode(' '));st.appendChild(a)};
+  recorder.start();btn.textContent='⏹ 停止錄音';st.textContent='錄音中…';
+ }).catch(function(){st.textContent='未能使用咪高峰，請檢查瀏覽器權限。'})});
+bind('speechBtn',function(){var st=document.getElementById('recStatus');
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){st.textContent='此瀏覽器不支援即時語音轉文字（建議 Chrome／Edge），請匯入逐字稿。';return}
+ var r=new SR();r.lang='zh-HK';r.continuous=true;r.interimResults=false;
+ r.onresult=function(e){var m=cur();if(!m)return;
+  for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)
+   m.segments.push({id:MeetingCore.uid(),speaker:'講者1',text:e.results[i][0].transcript.trim()})}
+  save();render()};
+ r.onerror=function(){st.textContent='語音辨識出錯，請再試或匯入逐字稿。'};
+ r.start();st.textContent='聆聽中（廣東話）…講完請再撳一次停止。';
+ document.getElementById('speechBtn').onclick=function(){r.stop();st.textContent='已停止聆聽。';location.reload}};
+});
+bind('whisperBtn',async function(){var st=document.getElementById('recStatus');
+ if(!uploadedAudio){st.textContent='請先上載音檔。';return}
+ st.textContent='載入本機 Whisper 模型中（首次下載需時）…';
+ try{
+  var mod=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+  var pipe=await mod.pipeline('automatic-speech-recognition','Xenova/whisper-tiny');
+  var url=URL.createObjectURL(uploadedAudio);
+  var out=await pipe(url,{language:'cantonese',task:'transcribe',chunk_length_s:30});
+  var m=cur();m.segments=m.segments.concat(MeetingCore.parseTranscript(out.text));save();render();
+  st.textContent='本機轉寫完成，請校對廣東話用字同講者。';
+ }catch(e){st.textContent='本機 Whisper 未能載入（可能離線或瀏覽器不支援），請匯入逐字稿。音檔無上傳。'}});
+function download(name,content,type){var a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([content],{type:type||'text/plain;charset=utf-8'}));a.download=name;a.click()}
+function labels(){return{date:t('date'),attendees:t('attendees'),decisions:t('decisions'),actions:t('actions'),
+ transcript:t('transcript'),owner:t('owner'),due:t('due'),none:t('none'),untitled:t('untitled')}}
+bind('expMd',function(){var m=cur();if(m)download((m.title||'meeting')+'.md',MeetingCore.toMarkdown(m,labels()))});
+bind('expTxt',function(){var m=cur();if(m)download((m.title||'meeting')+'.txt',MeetingCore.toMarkdown(m,labels()))});
+bind('expCsv',function(){var m=cur();if(m)download((m.title||'meeting')+'-actions.csv',MeetingCore.actionsCsv(m),'text/csv;charset=utf-8')});
+bind('expJson',function(){var m=cur();if(m)download((m.title||'meeting')+'.json',JSON.stringify(MeetingCore.stripSecrets(m),null,2),'application/json')});
+bind('printBtn',function(){window.print()});
+bind('copyBtn',function(){var m=cur();if(m&&navigator.clipboard)navigator.clipboard.writeText(MeetingCore.toMarkdown(m,labels()))});
+/* AI agents (max 5, session-only keys) */
+var agents=JSON.parse(sessionStorage.getItem('mn_agents')||'[]');
+function renderAgents(){document.getElementById('agents').innerHTML=agents.map(function(a,i){
+ return '<div class="card"><label>Agent '+(i+1)+' 名稱</label><input type="text" data-an="'+i+'" value="'+esc(a.name)+'">'+
+ '<label>Endpoint（本地 Ollama/LM Studio 或雲端，免費優先）</label><input type="text" data-ae="'+i+'" value="'+esc(a.endpoint)+'" placeholder="http://localhost:11434/v1">'+
+ '<label>模型</label><input type="text" data-am="'+i+'" value="'+esc(a.model)+'">'+
+ '<label>API Key（只存工作階段）</label><input type="password" data-ak="'+i+'" value="'+esc(a.key)+'" autocomplete="off"></div>'}).join('');
+ document.querySelectorAll('[data-an],[data-ae],[data-am],[data-ak]').forEach(function(el){el.onchange=function(){
+  var i=+(el.dataset.an||el.dataset.ae||el.dataset.am||el.dataset.ak);
+  agents[i].name=document.querySelector('[data-an="'+i+'"]').value;
+  agents[i].endpoint=document.querySelector('[data-ae="'+i+'"]').value;
+  agents[i].model=document.querySelector('[data-am="'+i+'"]').value;
+  agents[i].key=document.querySelector('[data-ak="'+i+'"]').value;
+  sessionStorage.setItem('mn_agents',JSON.stringify(agents))}})}
+bind('addAgentBtn',function(){if(agents.length>=5){alert('最多 5 個 Agent');return}
+ agents.push({name:'本地 Agent',endpoint:'http://localhost:11434/v1',model:'',key:''});renderAgents()});
+bind('aiBtn',async function(){var m=cur(),out=document.getElementById('aiOut');if(!m)return;
+ if(!agents.length){out.textContent='未設定 Agent。本機決議／待辦抽取照用。';return}
+ var text=MeetingCore.toMarkdown(m,labels());
+ if(!confirm('將傳送以下會議內容到你設定的 Agent（'+agents[0].endpoint+'）：\n\n'+text.slice(0,800)+'\n\n確定？'))return;
+ out.textContent='生成中…';
+ try{var r=await fetch(agents[0].endpoint.replace(/\/$/,'')+'/chat/completions',{method:'POST',
+  headers:{'Content-Type':'application/json','Authorization':'Bearer '+(agents[0].key||'local')},
+  body:JSON.stringify({model:agents[0].model||'local',messages:[{role:'user',content:'用繁體中文總結會議決議、待辦、負責人、期限：\n'+text}]})});
+  var j=await r.json();out.textContent=(j.choices&&j.choices[0].message.content)||JSON.stringify(j).slice(0,1000);
+ }catch(e){out.textContent='連線失敗，請檢查本地 Agent 是否已啟動或 Endpoint 是否正確。'}});
+/* settings */
+var mode=store.get('mode','simple');document.getElementById('modeSel').value=mode;
+document.body.classList.toggle('advanced',mode==='advanced');
+document.getElementById('modeSel').onchange=function(e){mode=e.target.value;store.set('mode',mode);
+ document.body.classList.toggle('advanced',mode==='advanced')};
+document.getElementById('langSel').value=lang;
+document.getElementById('langSel').onchange=function(e){lang=e.target.value;store.set('lang',lang);applyLang()};
+function toggleCls(id,cls,key){bind(id,function(){document.body.classList.toggle(cls);
+ store.set(key,document.body.classList.contains(cls))});
+ if(store.get(key,false))document.body.classList.add(cls)}
+toggleCls('fontBtn','big','bigFont');toggleCls('contrastBtn','contrast','contrast');
+toggleCls('motionBtn','reduce-motion','reduceMotion');
+var church=store.get('church',false);
+function applyAd(){document.getElementById('adSlot').style.display=(church||store.get('adClosed',false))?'none':'block'}
+bind('churchBtn',function(){church=!church;store.set('church',church);applyAd()});
+bind('adClose',function(){store.set('adClosed',true);applyAd()});applyAd();
+/* update check: same-origin version.json only, gentle, dismissible */
+(function(){var skip=store.get('skipVersion',''),later=store.get('laterUntil',0);
+ if(Date.now()<later)return;
+ fetch('version.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(v){
+  if(MeetingCore.compareVersion(v.version,VERSION)>0&&v.version!==skip){
+   var b=document.getElementById('updateBanner');b.hidden=false;
+   b.innerHTML='<strong>有新版本 '+esc(v.version)+'</strong> '+esc((v.notes&&v.notes[lang])||'')+
+   '<div class="row" style="margin-top:8px"><button id="updNow">立即更新</button>'+
+   '<button class="secondary" id="updLater">稍後 7 日</button><button class="secondary" id="updSkip">跳過此版</button></div>';
+   document.getElementById('updNow').onclick=function(){location.reload()};
+   document.getElementById('updLater').onclick=function(){store.set('laterUntil',Date.now()+7*864e5);b.hidden=true};
+   document.getElementById('updSkip').onclick=function(){store.set('skipVersion',v.version);b.hidden=true};
+  }}).catch(function(){})})();
+if(!meetings.length){meetings=[{id:MeetingCore.uid(),title:'示範會議',date:new Date().toISOString().slice(0,10),
+ attendees:['陳大文','李小玲'],template:'general',segments:MeetingCore.parseTranscript(
+ '陳大文：我哋決定下星期一推出新服務。\n李小玲：請阿明負責準備宣傳文件，星期五前提交。\n陳大文：同意，李小玲跟進場地安排。')}];
+ currentId=meetings[0].id;save()}
+if(!cur()&&meetings.length)currentId=meetings[0].id;
+renderAgents();applyLang();
+if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)
+ navigator.serviceWorker.register('sw.js').catch(function(){});
+</script>
+</body>
+</html>
