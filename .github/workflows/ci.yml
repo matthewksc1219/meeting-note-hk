@@ -1,0 +1,14 @@
+name: CI
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tests/run-tests.mjs
+      - run: node scripts/check-secrets.mjs
+      - run: zip -r MeetingNoteHK.zip . -x '.git/*' '*.zip'
+      - uses: actions/upload-artifact@v4
+        with: { name: MeetingNoteHK, path: MeetingNoteHK.zip }
