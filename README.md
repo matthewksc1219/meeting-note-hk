@@ -13,3 +13,7 @@
 - 誠實限制：即時語音辨識視瀏覽器支援（Chrome/Edge 較佳，zh-HK）；本機 Whisper 首次需下載模型、廣東話準確度有限要校對；講者分離靠標籤／人手修正，未做聲紋自動分離。
 
 開 `index.html` 或經 GitHub Pages 使用。測試：`node tests/run-tests.mjs`
+
+## 授權
+
+MIT License 開源，冇廣告版、免費、任何人都可以用。見 [LICENSE](LICENSE)。
