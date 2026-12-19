@@ -24,10 +24,11 @@ ok(core.compareVersion('1.1.0', '1.0.0') > 0 && core.compareVersion('1.0.0', '1.
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 for (const s of ['viewport-fit=cover', 'overflow-x:hidden', 'font-size:16px', 'zh-HK', 'version.json',
-  '稍後 7 日', '跳過此版', '教會模式永不顯示廣告', '最多 5 個', 'zh-Hans', "value=\"en\"",
+  '稍後 7 日', '跳過此版', '冇廣告版、免費、任何人都可以用', '最多 5 個', 'zh-Hans', "value=\"en\"",
   'MediaRecorder', 'SpeechRecognition', 'whisper', 'safe-area-inset-bottom'])
   ok(html.toLowerCase().includes(s.toLowerCase()), 'html contains ' + s);
 ok(!/sk-[A-Za-z0-9]{20,}/.test(html), 'no api key in html');
+ok(!/adSlot|adClose|applyAd|adDemo|adsense/i.test(html), 'ad-free: no ad slot/close/logic in code');
 const v = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-ok(v.version === '1.0.0' && v.notes['zh-Hant'] && v.notes.en, 'version.json trilingual');
+ok(v.version === '1.0.1' && v.notes['zh-Hant'] && v.notes.en, 'version.json trilingual');
 console.log(`MeetingNoteHK tests: ${n}/${n} passed`);
