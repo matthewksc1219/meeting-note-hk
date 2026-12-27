@@ -30,5 +30,15 @@ for (const s of ['viewport-fit=cover', 'overflow-x:hidden', 'font-size:16px', 'z
 ok(!/sk-[A-Za-z0-9]{20,}/.test(html), 'no api key in html');
 ok(!/adSlot|adClose|applyAd|adDemo|adsense/i.test(html), 'ad-free: no ad slot/close/logic in code');
 const v = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-ok(v.version === '1.0.1' && v.notes['zh-Hant'] && v.notes.en, 'version.json trilingual');
+ok(v.version === '1.1.0' && v.notes['zh-Hant'] && v.notes.en, 'version.json trilingual');
+const fu = core.followUpText(m);
+ok(fu.includes('阿明：') && fu.includes('期限'), 'follow-up grouped by owner with due');
+ok(!fu.includes('逐字稿：') && fu.includes('唔包喺呢段訊息'), 'follow-up excludes transcript');
+const fu2 = core.followUpText({ title: '空會', date: '', segments: [] });
+ok(fu2.includes('（無）'), 'follow-up empty gentle');
+const oa = core.openActions([m, { id: 'x2', title: '第二會', date: '2026-12-20', segments: core.parseTranscript('主席：需要安排場地。') }]);
+ok(oa.length >= 2 && oa.some(a => a.title === '第二會' && !a.owner), 'open actions across meetings');
+ok(core.openActions([]).length === 0, 'open actions empty');
+for (const s of ['followBtn', 'openActionList', 'copyFollow', 'openActions', '未有負責人（請認領）', 'No owner yet'])
+  ok(html.includes(s), 'html follow-up ' + s);
 console.log(`MeetingNoteHK tests: ${n}/${n} passed`);

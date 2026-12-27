@@ -91,7 +91,44 @@
     return 0;
   }
 
+  function followUpText(m, labels) {
+    labels = labels || {};
+    var L = function (k, d) { return labels[k] || d; };
+    var ex = extract(m.segments || []);
+    var out = ['【' + (m.title || L('untitled', '未命名會議')) + '】' + (m.date ? ' ' + m.date : ''),
+      L('followIntro', '會議跟進：以下係今次決議同待辦，請各位核對。'), '',
+      L('decisions', '決議') + '：'];
+    ex.decisions.forEach(function (d) { out.push('・' + d.text); });
+    if (!ex.decisions.length) out.push('・（' + L('none', '無') + '）');
+    out.push('', L('actions', '待辦事項') + '：');
+    var groups = {}, order = [];
+    ex.actions.forEach(function (a) {
+      var k = a.owner || L('unassigned', '未有負責人（請認領）');
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(a);
+    });
+    order.forEach(function (k) {
+      out.push(k + '：');
+      groups[k].forEach(function (a) { out.push('・' + a.text + (a.due ? '（' + L('due', '期限') + '：' + a.due + '）' : '')); });
+    });
+    if (!ex.actions.length) out.push('・（' + L('none', '無') + '）');
+    out.push('', L('followNote', '（本機自動抽取，請人手核對負責人同期限；逐字稿唔包喺呢段訊息入面。）'));
+    return out.join('\n');
+  }
+
+  function openActions(meetings) {
+    var out = [];
+    (meetings || []).forEach(function (m) {
+      extract(m.segments || []).actions.forEach(function (a) {
+        out.push({ meetingId: m.id, title: m.title || '', date: m.date || '',
+          text: a.text, owner: a.owner, due: a.due });
+      });
+    });
+    return out;
+  }
+
   var api = { uid: uid, parseTranscript: parseTranscript, extract: extract,
+    followUpText: followUpText, openActions: openActions,
     searchMeetings: searchMeetings, toMarkdown: toMarkdown, actionsCsv: actionsCsv,
     stripSecrets: stripSecrets, compareVersion: compareVersion };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
